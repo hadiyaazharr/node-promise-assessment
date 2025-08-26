@@ -1,0 +1,257 @@
+openapi: 3.0.0
+info:
+  title: Title Fetcher API
+  description: API for fetching website titles with multiple async control flow implementations
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3001
+    description: Callback implementation
+  - url: http://localhost:3002
+    description: Async.js implementation
+  - url: http://localhost:3003
+    description: Promise implementation
+  - url: http://localhost:3004
+    description: RxJS Streams implementation
+  - url: http://localhost:3000
+    description: Enhanced implementation with all improvements
+
+tags:
+  - name: Title Fetching
+    description: Endpoints for fetching website titles
+  - name: Health
+    description: Health and monitoring endpoints
+
+paths:
+  /I/want/title:
+    get:
+      tags:
+        - Title Fetching
+      summary: Fetch titles from multiple websites
+      description: Fetches HTML title tags from provided website addresses
+      parameters:
+        - name: address
+          in: query
+          description: Website address(es) to fetch titles from
+          required: true
+          schema:
+            oneOf:
+              - type: string
+                example: google.com
+              - type: array
+                items:
+                  type: string
+                example: [google.com, yahoo.com]
+          style: form
+          explode: true
+        - name: x-api-key
+          in: header
+          description: API key for authentication (if enabled)
+          required: false
+          schema:
+            type: string
+      responses:
+        200:
+          description: Successfully fetched titles
+          content:
+            text/html:
+              schema:
+                type: string
+                example: |
+                  <html>
+                  <head></head>
+                  <body>
+                    <h1>Following are the titles of given websites:</h1>
+                    <ul>
+                      <li>google.com - "Google"</li>
+                      <li>yahoo.com - "Yahoo"</li>
+                    </ul>
+                  </body>
+                  </html>
+          headers:
+            X-Cache-Stats:
+              description: Cache statistics
+              schema:
+                type: string
+            X-RateLimit-Limit:
+              description: Rate limit maximum
+              schema:
+                type: integer
+            X-RateLimit-Remaining:
+              description: Rate limit remaining
+              schema:
+                type: integer
+        400:
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                noAddress:
+                  value:
+                    error: Bad Request
+                    message: No addresses provided
+                unsafeUrl:
+                  value:
+                    error: Bad Request
+                    message: Unsafe URL detected
+                    reason: Private IP address not allowed
+        401:
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Unauthorized
+                message: API key is required
+        429:
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Too Many Requests
+                message: Rate limit exceeded
+                retryAfter: 60
+        500:
+          description: Internal Server Error
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: Internal Server Error
+
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check endpoint
+      description: Returns the health status of the service
+      responses:
+        200:
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+
+  /metrics:
+    get:
+      tags:
+        - Health
+      summary: Prometheus metrics endpoint
+      description: Returns Prometheus metrics for monitoring
+      servers:
+        - url: http://localhost:9090
+          description: Metrics server
+      responses:
+        200:
+          description: Prometheus metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: |
+                  # HELP http_requests_total Total number of HTTP requests
+                  # TYPE http_requests_total counter
+                  http_requests_total{method="GET",route="/I/want/title",status_code="200"} 42
+
+components:
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error type
+        message:
+          type: string
+          description: Error message
+        reason:
+          type: string
+          description: Detailed reason for the error
+        url:
+          type: string
+          description: URL that caused the error
+        retryAfter:
+          type: integer
+          description: Seconds to wait before retry
+
+    HealthStatus:
+      type: object
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix timestamp
+        cache:
+          type: object
+          properties:
+            size:
+              type: integer
+            capacity:
+              type: integer
+            hitRate:
+              type: number
+              format: float
+        connectionPool:
+          type: object
+          properties:
+            http:
+              $ref: '#/components/schemas/ConnectionStats'
+            https:
+              $ref: '#/components/schemas/ConnectionStats'
+        circuitBreakers:
+          type: array
+          items:
+            type: object
+            properties:
+              domain:
+                type: string
+              state:
+                type: string
+                enum: [CLOSED, OPEN, HALF_OPEN]
+              failures:
+                type: integer
+              successes:
+                type: integer
+              errorRate:
+                type: number
+                format: float
+
+    ConnectionStats:
+      type: object
+      properties:
+        sockets:
+          type: integer
+        freeSockets:
+          type: integer
+        requests:
+          type: integer
+
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+
+security:
+  - ApiKey: []
